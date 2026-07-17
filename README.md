@@ -21,6 +21,11 @@ This sample shows how you can use the **Model Derivative API** and what you can 
 
 See it live at [https://derivatives.autodesk.io](https://derivatives.autodesk.io) 
 
+### Desktop alternative
+
+A great alternative that runs directly on the desktop is our **VS Code Extension** which provides similar capabilities: 
+https://marketplace.visualstudio.com/items?itemName=petrbroz.vscode-forge-tools
+
 # Setup
 
 ## Prerequisites
