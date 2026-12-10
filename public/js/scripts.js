@@ -1141,7 +1141,7 @@ function cleanupViewer() {
     }
 }
 
-function initializeViewer(urn) {
+async function initializeViewer(urn) {
     cleanupViewer();
 
     document.getElementById('apsViewer').style.display = 'block';
@@ -1162,32 +1162,28 @@ function initializeViewer(urn) {
     } else {
         var viewerElement = document.getElementById('apsViewer');
         var config = {
-            extensions: ['Autodesk.Viewing.WebVR', 'Autodesk.Viewing.MarkupsGui', 'Autodesk.AEC.LevelsExtension'],
-            experimental: ['webVR_orbitModel']
+            // WebVR is removed in v8
+            extensions: ['Autodesk.Viewing.MarkupsGui', 'Autodesk.AEC.LevelsExtension']
         };
-        MyVars.viewer = new Autodesk.Viewing.Private.GuiViewer3D(viewerElement, config);
-        Autodesk.Viewing.Initializer(
-            options,
-            function () {
-                MyVars.viewer.start(); // this would be needed if we also want to load extensions
-                loadDocument(MyVars.viewer, options.document);
-                addSelectionListener(MyVars.viewer);
-            }
-        );
+        // v8: Initializer returns a promise and must finish before creating a viewer
+        await Autodesk.Viewing.Initializer(options);
+        MyVars.viewer = new Autodesk.Viewing.GuiViewer3D(viewerElement, config);
+        MyVars.viewer.start(); // this would be needed if we also want to load extensions
+        loadDocument(MyVars.viewer, options.document);
+        addSelectionListener(MyVars.viewer);
     }
 }
 
 function addSelectionListener(viewer) {
     viewer.addEventListener(
         Autodesk.Viewing.SELECTION_CHANGED_EVENT,
-        function (event) {
+        async function (event) {
             selectInHierarchyTree(event.dbIdArray);
 
             var dbId = event.dbIdArray[0];
             if (dbId) {
-                viewer.getProperties(dbId, function (props) {
-                   console.log(props.externalId);
-                });
+                var props = await viewer.model.getPropertiesAsync(dbId);
+                console.log(props.externalId);
             }
         });
 }
@@ -1208,16 +1204,16 @@ function getFullPath(tree, dbId) {
     return path.join('+');
 }
 
-function showAllProperties(viewer) {
-    var instanceTree = viewer.model.getData().instanceTree;
+async function showAllProperties(viewer) {
+    var instanceTree = await viewer.model.getObjectTreeAsync();
 
-    var allDbIds = Object.keys(instanceTree.nodeAccess.dbIdToIndex);
+    var allDbIds = [];
+    instanceTree.enumNodeChildren(instanceTree.getRootId(), function (dbId) {
+        allDbIds.push(dbId);
+    }, true);
 
-    for (var key in allDbIds) {
-        var id = allDbIds[key];
-        viewer.model.getProperties(id, function (data) {
-            var str = "";
-        });
+    for (var id of allDbIds) {
+        await viewer.model.getPropertiesAsync(id);
     }
 }
 
@@ -1226,15 +1222,15 @@ function showAllProperties(viewer) {
 // Call this once the Viewer has been set up
 function addFusionButton(viewer) {
     var button = new Autodesk.Viewing.UI.Button('toolbarFusion');
-    button.onClick = function (e) {
+    button.onClick = async function (e) {
         var ids = viewer.getSelection();
         if (ids.length === 1) {
-            var tree = viewer.model.getInstanceTree();
+            var tree = await viewer.model.getObjectTreeAsync();
             var fullPath = getFullPath(tree, ids[0]);
             console.log(fullPath);
 
             $.ajax ({
-                url: '/dm/fusionData/' + viewer.model.loader.svfUrn + '/' + encodeURIComponent(fullPath),
+                url: '/dm/fusionData/' + viewer.model.getDocumentNode().urn() + '/' + encodeURIComponent(fullPath),
                 type: 'GET'
             }).done (function (data) {
                 console.log('Retrieved data');
@@ -1268,7 +1264,8 @@ function loadDocument(viewer, documentId) {
 
     // Make sure that the loaded document's setting won't
     // override it and change it to something else
-    viewer.prefs.tag('ignore-producer');
+    // Preferences#tag is not in the v8 reference; unverified, guarded until tested
+    viewer.getPreferences().tag?.('ignore-producer');
 
     Autodesk.Viewing.Document.load(
         documentId,
