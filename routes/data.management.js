@@ -761,26 +761,23 @@ router.get('/fusionData/:urn/:path', function (req, res) {
 
     // You could also put the connection URL here, but it's nicer to have it
     // in an Environment variable - MLAB_URL
-    mongoClient.connect(process.env.MLAB_URL, function(err, db){
-        if (err) {
-            console.log(err);
-            console.log("Failed to connect to MongoDB on mLab");
-            res.status(500).end();
-        } else {
-            mongoClient.db = db; // keep connection
-            console.log("Connected to MongoDB on mLab");
+    var client = new mongoClient(process.env.MLAB_URL);
+    client.connect().then(async function () {
+        console.log("Connected to MongoDB on mLab");
 
-            var query = getIdAndVersion(urn);
-            query.fullPath = path;
+        var query = getIdAndVersion(urn);
+        query.fullPath = path;
 
-            var coll = db.collection("mycollection");
-
-            coll.find(query).toArray(function(err, results) {
-                console.log(results);
-
-                res.json(results);
-            });
-        }
+        var coll = client.db().collection("mycollection");
+        var results = await coll.find(query).toArray();
+        console.log(results);
+        res.json(results);
+    }).catch(function (err) {
+        console.log(err);
+        console.log("Failed to query MongoDB on mLab");
+        res.status(500).end();
+    }).finally(function () {
+        client.close();
     });
 })
 
